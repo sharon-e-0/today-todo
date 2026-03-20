@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>오늘의 할일</title>
+    <meta name="description" content="오늘의 할일 메모장" />
+
+    <!-- Tailwind CSS (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            boxShadow: {
+              soft: "0 10px 30px rgba(0,0,0,0.12)",
+            },
+          },
+        },
+      };
+    </script>
+  </head>
+  <body class="min-h-screen bg-gradient-to-br from-indigo-600 via-sky-500 to-cyan-500 text-slate-900">
+    <div class="mx-auto w-full max-w-2xl px-4 py-12">
+      <header class="mb-6">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h1 class="text-3xl font-bold tracking-tight text-white">오늘의 할일</h1>
+            <p class="mt-1 text-sm text-indigo-100/90">
+              입력 → <span class="font-medium">추가</span>로 바로 쌓이게 해보세요.
+            </p>
+          </div>
+          <div class="rounded-2xl bg-white/15 px-4 py-2 text-right backdrop-blur">
+            <div id="todoCount" class="text-lg font-semibold text-white">0개</div>
+            <div class="mt-0.5 text-xs text-indigo-100/90">저장됨(새로고침해도 유지)</div>
+          </div>
+        </div>
+      </header>
+
+      <main class="rounded-3xl bg-white/90 p-5 shadow-soft backdrop-blur">
+        <form id="todoForm" class="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <label class="sr-only" for="todoInput">할일 입력</label>
+          <div class="relative flex-1">
+            <input
+              id="todoInput"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              placeholder="예: 10분 운동하기"
+              class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 pr-14 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/20"
+              maxlength="60"
+            />
+            <div
+              class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-indigo-600/90"
+              aria-hidden="true"
+            >
+              Enter
+            </div>
+          </div>
+
+          <div class="sm:shrink-0">
+            <label class="sr-only" for="categorySelect">분야 선택</label>
+            <select
+              id="categorySelect"
+              class="w-full rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/20"
+            >
+              <option value="업무">업무</option>
+              <option value="공부">공부</option>
+              <option value="건강">건강</option>
+              <option value="집안">집안</option>
+              <option value="개인">개인</option>
+              <option value="기타" selected>기타</option>
+            </select>
+          </div>
+
+          <button
+            id="addBtn"
+            type="submit"
+            class="inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <span>추가</span>
+            <span class="text-base leading-none" aria-hidden="true">+</span>
+          </button>
+        </form>
+
+        <div
+          id="warningMsg"
+          class="mt-3 hidden rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
+          role="alert"
+          aria-live="polite"
+        >
+          할 일을 입력하세요.
+        </div>
+
+        <section class="mt-5">
+          <div class="flex items-center justify-between px-1">
+            <h2 class="text-sm font-semibold text-slate-800">목록</h2>
+            <div class="flex items-center gap-2">
+              <button
+                id="clearCompletedBtn"
+                type="button"
+                class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
+              >
+                완료 삭제
+              </button>
+              <button
+                id="resetBtn"
+                type="button"
+                class="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800"
+              >
+                전체 초기화
+              </button>
+            </div>
+          </div>
+
+          <div
+            id="todoList"
+            class="mt-3 space-y-4"
+            aria-live="polite"
+          ></div>
+
+          <div
+            id="emptyState"
+            class="mt-6 hidden rounded-2xl border border-dashed border-slate-300 bg-white/60 px-4 py-8 text-center"
+          >
+            <div class="mx-auto max-w-sm">
+              <p class="text-base font-semibold text-slate-800">아직 할일이 없어요.</p>
+              <p class="mt-1 text-sm text-slate-600">위에 입력하고 `추가`를 눌러 시작해보세요.</p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="mt-6 text-center text-xs text-white/90">
+        팁: 체크하면 완료 상태로 표시됩니다.
+      </footer>
+    </div>
+
+    <script>
+      const STORAGE_KEY = "today_todo_items_v1";
+
+      const $form = document.getElementById("todoForm");
+      const $input = document.getElementById("todoInput");
+      const $categorySelect = document.getElementById("categorySelect");
+      const $list = document.getElementById("todoList");
+      const $emptyState = document.getElementById("emptyState");
+      const $todoCount = document.getElementById("todoCount");
+      const $clearCompletedBtn = document.getElementById("clearCompletedBtn");
+      const $resetBtn = document.getElementById("resetBtn");
+      const $warningMsg = document.getElementById("warningMsg");
+
+      const CATEGORY_ORDER = ["업무", "공부", "건강", "집안", "개인", "기타"];
+
+      function loadItems() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed)) return [];
+          // 이전 버전 데이터 호환: category/done 누락 방지
+          return parsed.map((x) => ({
+            id: x.id,
+            text: String(x.text ?? ""),
+            done: Boolean(x.done),
+            category: x.category ? String(x.category) : "기타",
+          }));
+        } catch {
+          return [];
+        }
+      }
+
+      function saveItems(items) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      }
+
+      function uid() {
+        return Math.random().toString(16).slice(2) + Date.now().toString(16);
+      }
+
+      function escapeHtml(str) {
+        return str
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#039;");
+      }
+
+      let items = loadItems();
+
+      function updateCount() {
+        const total = items.length;
+        $todoCount.textContent = `${total}개`;
+      }
+
+      function render() {
+        $list.innerHTML = "";
+
+        if (items.length === 0) {
+          $emptyState.classList.remove("hidden");
+          updateCount();
+          return;
+        }
+
+        $emptyState.classList.add("hidden");
+        updateCount();
+
+        const groups = new Map();
+        for (const item of items) {
+          const category = item.category || "기타";
+          if (!groups.has(category)) groups.set(category, []);
+          groups.get(category).push(item);
+        }
+
+        // 선택지 순서대로 렌더 (기존 데이터에만 있는 카테고리는 마지막에 출력)
+        const categoriesInData = [
+          ...CATEGORY_ORDER.filter((c) => groups.has(c)),
+          ...Array.from(groups.keys()).filter((c) => !CATEGORY_ORDER.includes(c)),
+        ];
+
+        categoriesInData.forEach((category) => {
+          const groupItems = groups.get(category) || [];
+          const pendingItems = groupItems.filter((x) => !x.done);
+          const completedItems = groupItems.filter((x) => x.done);
+
+          const groupWrap = document.createElement("div");
+          groupWrap.className =
+            "rounded-2xl border border-slate-200 bg-white/70 p-3 shadow-sm backdrop-blur";
+
+          const header = document.createElement("div");
+          header.className = "flex items-center justify-between gap-3 px-1";
+
+          const title = document.createElement("div");
+          title.className = "flex items-baseline gap-2";
+
+          const h3 = document.createElement("h3");
+          h3.className = "text-sm font-bold text-slate-900";
+          h3.textContent = category;
+
+          const badge = document.createElement("span");
+          badge.className =
+            "rounded-full bg-indigo-600/10 px-2 py-0.5 text-xs font-semibold text-indigo-700";
+          badge.textContent = `${groupItems.length}개`;
+
+          title.appendChild(h3);
+          title.appendChild(badge);
+
+          const rightText = document.createElement("div");
+          rightText.className = "text-xs font-semibold text-slate-500";
+          rightText.textContent = `진행중 ${pendingItems.length} / 완료 ${completedItems.length}`;
+
+          header.appendChild(title);
+          header.appendChild(rightText);
+          groupWrap.appendChild(header);
+
+          const createItemEl = (item) => {
+            const li = document.createElement("div");
+            li.className =
+              "group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/80 px-3 py-3 shadow-sm";
+
+            const checkBtn = document.createElement("button");
+            checkBtn.type = "button";
+            checkBtn.setAttribute("aria-label", "완료/미완료 전환");
+            checkBtn.className =
+              "h-5 w-5 flex items-center justify-center rounded-md border border-slate-300 transition focus:outline-none focus:ring-4 focus:ring-indigo-500/20";
+
+            const isDone = Boolean(item.done);
+            checkBtn.innerHTML = isDone
+              ? '<span class="text-indigo-600 font-bold">✓</span>'
+              : "";
+
+            checkBtn.addEventListener("click", () => {
+              items = items.map((x) =>
+                x.id === item.id ? { ...x, done: !x.done } : x
+              );
+              saveItems(items);
+              render();
+            });
+
+            const text = document.createElement("div");
+            text.className = "flex-1 min-w-0";
+
+            const p = document.createElement("p");
+            p.className =
+              "truncate text-sm font-semibold " +
+              (isDone ? "text-slate-500 line-through" : "text-slate-900");
+            p.textContent = item.text;
+
+            const meta = document.createElement("div");
+            meta.className = "mt-0.5 text-xs text-slate-500";
+            const doneText = isDone ? "완료" : "진행중";
+            meta.textContent = doneText;
+
+            text.appendChild(p);
+            text.appendChild(meta);
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className =
+              "hidden rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 group-hover:inline-flex";
+            delBtn.textContent = "삭제";
+
+            delBtn.addEventListener("click", () => {
+              items = items.filter((x) => x.id !== item.id);
+              saveItems(items);
+              render();
+            });
+
+            li.appendChild(checkBtn);
+            li.appendChild(text);
+            li.appendChild(delBtn);
+
+            return li;
+          };
+
+          const makeSection = ({ title, items, tone }) => {
+            const wrap = document.createElement("div");
+            wrap.className = "mt-3 rounded-xl border border-slate-200 bg-white/60 p-3";
+
+            const secHeader = document.createElement("div");
+            secHeader.className = "flex items-center justify-between gap-3";
+
+            const left = document.createElement("div");
+            left.className = "flex items-baseline gap-2";
+
+            const secTitle = document.createElement("h4");
+            secTitle.className = "text-sm font-bold text-slate-900";
+            secTitle.textContent = title;
+
+            const secBadge = document.createElement("span");
+            secBadge.className =
+              "rounded-full px-2 py-0.5 text-xs font-semibold " +
+              (tone === "indigo"
+                ? "bg-indigo-600/10 text-indigo-700"
+                : "bg-emerald-600/10 text-emerald-700");
+            secBadge.textContent = `${items.length}개`;
+
+            left.appendChild(secTitle);
+            left.appendChild(secBadge);
+
+            const secBody = document.createElement("div");
+            secBody.className = "mt-2 space-y-2";
+
+            if (items.length === 0) {
+              const empty = document.createElement("div");
+              empty.className = "rounded-lg border border-dashed border-slate-300 bg-white/70 px-3 py-6 text-center";
+              empty.innerHTML = `<div class="text-xs font-semibold text-slate-600">${title}가 없어요.</div>`;
+              secBody.appendChild(empty);
+            } else {
+              items.forEach((it) => secBody.appendChild(createItemEl(it)));
+            }
+
+            secHeader.appendChild(left);
+            wrap.appendChild(secHeader);
+            wrap.appendChild(secBody);
+            return wrap;
+          };
+
+          groupWrap.appendChild(
+            makeSection({
+              title: "진행중",
+              items: pendingItems,
+              tone: "indigo",
+            })
+          );
+          groupWrap.appendChild(
+            makeSection({
+              title: "완료",
+              items: completedItems,
+              tone: "emerald",
+            })
+          );
+
+          $list.appendChild(groupWrap);
+        });
+      }
+
+      function addItem(text, category) {
+        const trimmed = text.trim();
+        if (!trimmed) return;
+
+        const cat = category || "기타";
+
+        items = [
+          { id: uid(), text: trimmed, done: false, category: cat },
+          ...items,
+        ].slice(0, 200); // 너무 많이 쌓이는 것 방지
+        saveItems(items);
+        render();
+      }
+
+      let warnTimer = null;
+      function showWarning() {
+        if (!($warningMsg instanceof HTMLElement)) return;
+        $warningMsg.classList.remove("hidden");
+        if (warnTimer) clearTimeout(warnTimer);
+        warnTimer = setTimeout(() => {
+          $warningMsg.classList.add("hidden");
+        }, 2500);
+      }
+
+      $form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const trimmed = $input.value.trim();
+        if (!trimmed) {
+          showWarning();
+          $input.focus();
+          return;
+        }
+
+        addItem(trimmed, $categorySelect.value);
+        $input.value = "";
+        $input.focus();
+      });
+
+      $clearCompletedBtn.addEventListener("click", () => {
+        const before = items.length;
+        items = items.filter((x) => !x.done);
+        if (items.length !== before) {
+          saveItems(items);
+          render();
+        }
+      });
+
+      $resetBtn.addEventListener("click", () => {
+        if (!confirm("정말로 전체를 초기화할까요?")) return;
+        items = [];
+        saveItems(items);
+        render();
+      });
+
+      // 첫 렌더
+      render();
+    </script>
+  </body>
+</html>
+
